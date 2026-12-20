@@ -4,38 +4,30 @@
     "arc_id": 2,
     "title": "سر الخريطة المتوهجة",
     "planned_episodes": 4,
-    "episode_in_arc": 1,
+    "episode_in_arc": 2,
     "characters": [
       {
+        "id": "lead",
         "name": "سالم",
-        "role": "Explorer",
-        "skin_color": "#F3C69F",
-        "hair_color": "#1E293B",
-        "shirt_color": "#2563EB",
-        "pants_color": "#0F172A",
-        "accent_color": "#F59E0B"
+        "role": "protagonist",
+        "palette": "cobalt"
       },
       {
+        "id": "rival",
+        "name": "الظل",
+        "role": "rival",
+        "palette": "crimson"
+      },
+      {
+        "id": "mentor",
         "name": "ليلى",
-        "role": "Tech Wizard",
-        "skin_color": "#F3C69F",
-        "hair_color": "#D97706",
-        "shirt_color": "#10B981",
-        "pants_color": "#1F2937",
-        "accent_color": "#8B5CF6"
-      },
-      {
-        "name": "رامز",
-        "role": "Comic Sidekick",
-        "skin_color": "#F3C69F",
-        "hair_color": "#E11D48",
-        "shirt_color": "#EF4444",
-        "pants_color": "#374151",
-        "accent_color": "#FBBF24"
+        "role": "mentor",
+        "palette": "emerald"
       }
     ],
     "history": [
-      "سالم يلتقي بليلى ويضيف رامز إلى رحلتهما للبحث عن خريطة الكنز، ويتغلبون على جسر متهالك ليصلوا إلى بوابة سحرية تكشف هدية من نور الذهب."
+      "سالم يلتقي بليلى ويضيف رامز إلى رحلتهما للبحث عن خريطة الكنز، ويتغلبون على جسر متهالك ليصلوا إلى بوابة سحرية تكشف هدية من نور الذهب.",
+      "بعد عبور البوابة، يظهر ظل غامض يلاحق سالم، وكشف ليلى أن الخريطة تنزف ضوءاً وحقيقياً. رامز يكتشف أن البوابة ليست النهاية، بل بداية مخابئ متعددة. يُجبرون على الاختيار: متابعة العرض أم الهرب من العدو الظلامي."
     ]
   },
   "completed_arcs": []
