@@ -25,28 +25,37 @@ jobs:
 
       - name: Install system and Python dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
-          pip install requests google-api-python-client google-auth-oauthlib pillow edge-tts
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
+          fc-cache -f
+          pip install requests google-api-python-client google-auth-oauthlib pillow arabic-reshaper python-bidi
 
-      - name: Generate story and arc state
+      - name: Generate unique story and arc state
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
         run: python3 scripts/generate_script.py
 
-      - name: Generate voice track
+      - name: Generate expressive voice and Whisper timestamps
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CUSTOM_TTS_URL: ${{ secrets.CUSTOM_TTS_URL }}
+          CUSTOM_TTS_TOKEN: ${{ secrets.CUSTOM_TTS_TOKEN }}
+          TTS_PROVIDER: ${{ secrets.TTS_PROVIDER }}
+          ALLOW_EDGE_FALLBACK: ${{ secrets.ALLOW_EDGE_FALLBACK }}
+          PIPER_MODEL_PATH: ${{ secrets.PIPER_MODEL_PATH }}
         run: python3 scripts/generate_voice.py
 
-      - name: Render 2D video with ASS subtitles
+      - name: Render 2D/2.5D video with word-by-word Arabic captions
         run: python3 scripts/render_video.py
 
-      - name: Upload preview artifact (no phone storage needed)
+      - name: Upload preview artifact
         uses: actions/upload-artifact@v4
         with:
-          name: story-preview
-          path: build/short.mp4
+          name: final-short-preview
+          path: build/final_short.mp4
           retention-days: 7
 
-      - name: Upload to YouTube (optional)
+      - name: Upload to YouTube
         if: inputs.upload_youtube == true || github.event_name == 'schedule'
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -54,10 +63,10 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python3 scripts/upload_youtube.py
 
-      - name: Commit updated story state
+      - name: Commit updated state and config
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add state/ config/characters.json
-          git diff --staged --quiet || git commit -m "chore: advance story arc and state"
+          git add state/ config/characters.json config/story_premise.json
+          git diff --staged --quiet || git commit -m "chore: update story state and premise"
           git push
