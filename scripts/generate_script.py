@@ -15,39 +15,65 @@ prompt = (
     "أعد النتيجة كـ JSON فقط بالمفاتيح: title, hook, narration, outro."
 )
 
-endpoints = [
-    os.environ.get("GROQ_API_URL", "").strip(),
-    "https://api.groq.com/v1/chat/completions",
-    "https://api.groq.com/openai/v1/chat/completions",
-]
-endpoints = [u for u in endpoints if u]
-
-payload = {
-    "model": "llama-3.3-70b-versatile",
-    "messages": [{"role": "user", "content": prompt}],
-    "temperature": 0.7,
-}
+url = os.environ.get("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions").strip()
 headers = {
     "Authorization": f"Bearer {api_key}",
     "Content-Type": "application/json",
 }
 
+models = [
+    os.environ.get("GROQ_MODEL", "").strip(),
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "gemma2-9b-it",
+    "qwen/qwen3-32b",
+    "deepseek-r1-distill-llama-70b",
+]
+models = [m for i, m in enumerate(models) if m and m not in models[:i]]
+
+# محاولة جلب قائمة النماذج المتاحة للحساب ووضعها في المقدمة إذا أمكن
+try:
+    models_resp = requests.get(
+        "https://api.groq.com/openai/v1/models",
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=20,
+    )
+    if models_resp.ok:
+        available_ids = [item.get("id", "") for item in models_resp.json().get("data", [])]
+        preferred = [
+            m for m in available_ids
+            if any(k in m.lower() for k in ("llama", "qwen", "gemma", "gpt-oss", "kimi"))
+            and "whisper" not in m.lower()
+            and "guard" not in m.lower()
+        ]
+        models = [m for i, m in enumerate(preferred + models) if m and m not in (preferred + models)[:i]]
+except Exception:
+    pass
+
 resp = None
-last_err = None
-for url in endpoints:
+used_model = None
+errors = []
+
+for model_name in models:
+    payload = {
+        "model": model_name,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.7,
+    }
     r = requests.post(url, headers=headers, json=payload, timeout=60)
-    if r.status_code == 404:
-        last_err = f"404 from {url}: {r.text[:300]}"
+    if r.status_code in (400, 404):
+        errors.append(f"{model_name} -> {r.status_code}: {r.text[:200]}")
         continue
     r.raise_for_status()
     resp = r
+    used_model = model_name
     break
 
 if resp is None:
-    raise RuntimeError(f"All Groq endpoints returned 404. Last error: {last_err}")
+    raise RuntimeError("No working Groq model found. Details: " + " | ".join(errors))
 
 content = resp.json()["choices"][0]["message"]["content"].strip()
 os.makedirs("build", exist_ok=True)
 with open("build/script.json", "w", encoding="utf-8") as f:
     f.write(content)
-print("Saved build/script.json")
+print(f"Saved build/script.json using model: {used_model}")
