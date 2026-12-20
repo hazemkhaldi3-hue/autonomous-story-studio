@@ -15,17 +15,37 @@ prompt = (
     "أعد النتيجة كـ JSON فقط بالمفاتيح: title, hook, narration, outro."
 )
 
-resp = requests.post(
+endpoints = [
+    os.environ.get("GROQ_API_URL", "").strip(),
+    "https://api.groq.com/v1/chat/completions",
     "https://api.groq.com/openai/v1/chat/completions",
-    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-    json={
-        "model": "llama-3.3-70b-versatile",
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.7,
-    },
-    timeout=60,
-)
-resp.raise_for_status()
+]
+endpoints = [u for u in endpoints if u]
+
+payload = {
+    "model": "llama-3.3-70b-versatile",
+    "messages": [{"role": "user", "content": prompt}],
+    "temperature": 0.7,
+}
+headers = {
+    "Authorization": f"Bearer {api_key}",
+    "Content-Type": "application/json",
+}
+
+resp = None
+last_err = None
+for url in endpoints:
+    r = requests.post(url, headers=headers, json=payload, timeout=60)
+    if r.status_code == 404:
+        last_err = f"404 from {url}: {r.text[:300]}"
+        continue
+    r.raise_for_status()
+    resp = r
+    break
+
+if resp is None:
+    raise RuntimeError(f"All Groq endpoints returned 404. Last error: {last_err}")
+
 content = resp.json()["choices"][0]["message"]["content"].strip()
 os.makedirs("build", exist_ok=True)
 with open("build/script.json", "w", encoding="utf-8") as f:
