@@ -1,168 +1,195 @@
 import json
 import os
+import re
 import requests
 
-api_key = os.environ["GROQ_API_KEY"]
+API_KEY = os.environ["GROQ_API_KEY"]
+CKPT_PATH = "state/checkpoint.json"
+MEMORY_PATH = "state/story_memory.json"
+PREMISE_PATH = "config/story_premise.json"
+CHARS_PATH = "config/characters.json"
+OUT_PATH = "build/script.json"
 
-with open("state/checkpoint.json", "r", encoding="utf-8") as f:
-    ckpt = json.load(f)
 
-memory_path = "state/story_memory.json"
-memory = {}
-if os.path.exists(memory_path):
-    with open(memory_path, "r", encoding="utf-8") as f:
-        memory = json.load(f)
+def load_json(path: str, default):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return default
 
-total_ep = ckpt.get("last_episode", 0) + 1
-current_arc = memory.get("current_arc")
 
-start_new_arc = (
-    not current_arc
-    or current_arc.get("episode_in_arc", 0) >= current_arc.get("planned_episodes", 4)
-)
+def extract_json_object(text: str) -> dict:
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.MULTILINE).strip()
+    start, end = text.find("{"), text.rfind("}") + 1
+    if start != -1 and end > start:
+        return json.loads(text[start:end])
+    return {}
 
-previous_arcs = [a.get("title", "") for a in memory.get("completed_arcs", [])[-5:]]
 
-if start_new_arc:
-    mode_instruction = (
-        "ابدأ قصة جديدة بالكامل ومختلفة عن القصص السابقة، واخترع لها 2 إلى 3 شخصيات جديدة بأسلوب Roblox "
-        "(لكل شخصية: name, role, hair_color, shirt_color, pants_color, skin_color, accent_color). "
-        "حدد planned_episodes بين 3 و5 حلقات، واجعل هذه الحلقة هي الحلقة 1 من القصة الجديدة."
+def pick_groq_models() -> list[str]:
+    candidates = [
+        os.environ.get("GROQ_MODEL", "").strip(),
+        "llama-3.3-70b-versatile",
+        "qwen/qwen3-32b",
+        "llama-3.1-8b-instant",
+    ]
+    ordered = []
+    try:
+        r = requests.get(
+            "https://api.groq.com/openai/v1/models",
+            headers={"Authorization": f"Bearer {API_KEY}"},
+            timeout=20,
+        )
+        if r.ok:
+            ids = [x.get("id", "") for x in r.json().get("data", [])]
+            preferred = [
+                m for m in ids
+                if any(k in m.lower() for k in ("llama", "qwen", "gpt-oss", "kimi", "gemma"))
+                and not any(b in m.lower() for b in ("whisper", "guard", "tts", "embed", "safeguard"))
+            ]
+            ordered.extend(preferred)
+    except Exception:
+        pass
+
+    for m in candidates:
+        if m and m not in ordered:
+            ordered.append(m)
+    return ordered
+
+
+def main():
+    ckpt = load_json(CKPT_PATH, {"last_episode": 0})
+    memory = load_json(MEMORY_PATH, {"current_arc": None, "completed_arcs": []})
+    premise = load_json(PREMISE_PATH, {})
+
+    total_ep = int(ckpt.get("last_episode", 0)) + 1
+    current_arc = memory.get("current_arc")
+    completed_arcs = list(memory.get("completed_arcs", []))
+
+    start_new_arc = (
+        not current_arc
+        or int(current_arc.get("episode_in_arc", 0)) >= int(current_arc.get("planned_episodes", 4))
     )
-else:
-    ep_num = current_arc.get("episode_in_arc", 0) + 1
-    mode_instruction = (
-        f"أكمل القصة الحالية '{current_arc.get('title')}' في الحلقة {ep_num} من {current_arc.get('planned_episodes')}, "
-        "وحافظ على نفس الشخصيات وألوانهم وأدوارهم مع تطور درامي واضح نحو الخاتمة."
+
+    past_titles = [a.get("title", "") for a in completed_arcs[-8:]]
+
+    if start_new_arc:
+        arc_directive = (
+            "ابتكر قصة 2D جديدة كلياً ومختلفة عن السابق (مثلاً: مدينة تقيس الصدق، سوق يقايض الذكريات، "
+            "أو برج يوزع الأقدار مقابل ثمن). اختر 2 إلى 3 شخصيات بأسماء وأدوار واضحة، وحدد planned_episodes بين 3 و5."
+        )
+    else:
+        ep_in_arc = int(current_arc.get("episode_in_arc", 0)) + 1
+        arc_directive = (
+            f"أكمل القصة الحالية '{current_arc.get('title')}' في الحلقة {ep_in_arc} من "
+            f"{current_arc.get('planned_episodes')} مع الحفاظ على نفس الشخصيات وتصعيد درامي حقيقي."
+        )
+
+    prompt = (
+        "أنت كاتب ومخرج قصص قصيرة عمودية (9:16) للعربية.\n"
+        f"{arc_directive}\n"
+        f"قواعد القصة: {json.dumps(premise.get('story_rules', []), ensure_ascii=False)}\n"
+        f"قصص سابقة لتجنب تكرارها: {json.dumps(past_titles, ensure_ascii=False)}\n"
+        f"ذاكرة القصة الحالية: {json.dumps(current_arc, ensure_ascii=False)}\n"
+        "اكتب سيناريو من 7 إلى 9 مشاهد، مجموع السرد حوالي 135 إلى 175 كلمة عربية (نحو 50-65 ثانية).\n"
+        "اجعل الجمل قصيرة ومؤثرة ومناسبة للإلقاء القصصي لا للتقارير.\n"
+        "أعد JSON فقط بهذا الشكل:\n"
+        "{\n"
+        '  "arc_title": "عنوان القصة",\n'
+        '  "planned_episodes": 4,\n'
+        '  "episode_title": "عنوان الحلقة",\n'
+        '  "summary_update": "ملخص قصير للحدث",\n'
+        '  "is_arc_ending": false,\n'
+        '  "characters": [\n'
+        '    {"id": "lead", "name": "الاسم", "role": "protagonist|rival|mentor", "palette": "cobalt|crimson|emerald|amber"}\n'
+        "  ],\n"
+        '  "scenes": [\n'
+        '    {\n'
+        '      "speaker": "narrator|lead|rival|mentor",\n'
+        '      "narration": "جملة السرد أو الحوار",\n'
+        '      "caption": "سطر ترجمة قصير جداً (حتى 6 كلمات)",\n'
+        '      "setting": "city|night|market|ruins|lab",\n'
+        '      "shot": "wide|medium|closeup",\n'
+        '      "emotion": "calm|tension|shock|determined|triumph",\n'
+        '      "camera": "zoom_in|zoom_out|pan_right|pan_left|shake",\n'
+        '      "rate": "+0%",\n'
+        '      "pitch": "+0Hz"\n'
+        "    }\n"
+        "  ]\n"
+        "}"
     )
 
-prompt = (
-    "أنت مخرج ومؤلف فيديوهات YouTube Shorts عمودية (9:16) بالعربية.\n"
-    f"{mode_instruction}\n"
-    f"قصص سابقة لتجنب تكرارها: {json.dumps(previous_arcs, ensure_ascii=False)}\n"
-    f"ذاكرة القصة الحالية: {json.dumps(current_arc, ensure_ascii=False)}\n"
-    "المطلوب: سيناريو من 6 إلى 8 مشاهد يغطي قراءة صوتية بحوالي 45-60 ثانية (حوالي 120-150 كلمة).\n"
-    "أعد JSON فقط بهذا الشكل:\n"
-    "{"
-    '  "arc_title": "اسم القصة",'
-    '  "planned_episodes": 4,'
-    '  "episode_title": "عنوان الحلقة",'
-    '  "summary_update": "ملخص قصير لما حدث في هذه الحلقة",'
-    '  "is_arc_ending": false,'
-    '  "characters": ['
-    '    {"name": "اسم", "role": "دور", "skin_color": "#F3C69F", "hair_color": "#1E293B", "shirt_color": "#2563EB", "pants_color": "#0F172A", "accent_color": "#F59E0B"}'
-    "  ],"
-    '  "scenes": ['
-    '    {"narration": "جملة السرد", "caption": "نص قصير للشاشة", "setting": "city|forest|lab|night|arena", "action": "talk|walk|shock|celebrate", "focus_char": 0}'
-    "  ]"
-    "}"
-)
+    url = os.environ.get("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions").strip()
+    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
 
-url = os.environ.get("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions").strip()
-headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    data = {}
+    used_model = None
+    for model_name in pick_groq_models():
+        r = requests.post(
+            url,
+            headers=headers,
+            json={
+                "model": model_name,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.85,
+            },
+            timeout=90,
+        )
+        if r.status_code in (400, 404, 429):
+            continue
+        r.raise_for_status()
+        raw = r.json()["choices"][0]["message"]["content"]
+        parsed = extract_json_object(raw)
+        if parsed.get("scenes"):
+            data = parsed
+            used_model = model_name
+            break
 
-models = [
-    os.environ.get("GROQ_MODEL", "").strip(),
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "qwen/qwen3-32b",
-]
-models = [m for i, m in enumerate(models) if m and m not in models[:i]]
+    if not data.get("scenes"):
+        raise RuntimeError("Groq did not return a valid scenes JSON payload.")
 
-try:
-    m_resp = requests.get(
-        "https://api.groq.com/openai/v1/models",
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=20,
-    )
-    if m_resp.ok:
-        avail = [x.get("id", "") for x in m_resp.json().get("data", [])]
-        picked = [
-            m for m in avail
-            if any(k in m.lower() for k in ("llama", "qwen", "gemma", "gpt-oss", "kimi"))
-            and not any(bad in m.lower() for bad in ("whisper", "guard", "tts", "embed"))
-        ]
-        models = [m for i, m in enumerate(picked + models) if m and m not in (picked + models)[:i]]
-except Exception:
-    pass
+    planned = max(2, min(6, int(data.get("planned_episodes", 4) or 4)))
+    prev_ep = 0 if start_new_arc else int(current_arc.get("episode_in_arc", 0))
+    new_ep_in_arc = prev_ep + 1
 
-resp = None
-used_model = None
-for m in models:
-    r = requests.post(
-        url,
-        headers=headers,
-        json={"model": m, "messages": [{"role": "user", "content": prompt}], "temperature": 0.85},
-        timeout=90,
-    )
-    if r.status_code in (400, 404):
-        continue
-    r.raise_for_status()
-    resp = r
-    used_model = m
-    break
+    chars = data.get("characters") or (current_arc.get("characters") if current_arc else [])
+    history = list(current_arc.get("history", [])) if (current_arc and not start_new_arc) else []
+    history.append(data.get("summary_update", ""))
 
-if resp is None:
-    raise RuntimeError("No compatible Groq model responded.")
-
-raw = resp.json()["choices"][0]["message"]["content"].strip()
-start, end = raw.find("{"), raw.rfind("}") + 1
-data = json.loads(raw[start:end]) if start != -1 and end > 0 else {}
-
-if not data.get("scenes"):
-    data = {
-        "arc_title": f"مغامرة #{total_ep}",
-        "planned_episodes": 3,
-        "episode_title": f"الحلقة {total_ep}",
-        "summary_update": "بداية مغامرة جديدة في سيرفر غامض.",
-        "is_arc_ending": False,
-        "characters": [
-            {"name": "زيد", "role": "مستكشف", "skin_color": "#F3C69F", "hair_color": "#111827", "shirt_color": "#DC2626", "pants_color": "#1E293B", "accent_color": "#FACC15"},
-            {"name": "ليان", "role": "مخططة", "skin_color": "#E6B89C", "hair_color": "#7C2D12", "shirt_color": "#0EA5E9", "pants_color": "#0F172A", "accent_color": "#38BDF8"},
-        ],
-        "scenes": [
-            {"narration": "دخل اللاعبان عالماً جديداً في روبلوكس لا يشبه أي خريطة عرفاها من قبل.", "caption": "بوابة مجهولة", "setting": "night", "action": "walk", "focus_char": 0},
-            {"narration": "كل خطوة كانت تغيّر القواعد، ومن ينجو يفتح المرحلة التالية.", "caption": "القواعد تتغير", "setting": "arena", "action": "shock", "focus_char": 1},
-        ],
+    updated_arc = {
+        "arc_id": total_ep if start_new_arc else current_arc.get("arc_id", total_ep),
+        "title": data.get("arc_title", f"قصة {total_ep}"),
+        "planned_episodes": planned,
+        "episode_in_arc": new_ep_in_arc,
+        "characters": chars,
+        "history": history[-8:],
     }
 
-# تحديث ذاكرة القصة الحالية وحفظ الشخصيات المولّدة
-prev_ep_in_arc = 0 if start_new_arc else current_arc.get("episode_in_arc", 0)
-new_ep_in_arc = prev_ep_in_arc + 1
-planned = int(data.get("planned_episodes", 4) or 4)
+    if new_ep_in_arc >= planned or bool(data.get("is_arc_ending")):
+        completed_arcs.append({
+            "title": updated_arc["title"],
+            "summary": " | ".join(history[-3:]),
+        })
+        memory["current_arc"] = None
+    else:
+        memory["current_arc"] = updated_arc
 
-chars = data.get("characters") or (current_arc.get("characters") if current_arc else [])
-history = list(current_arc.get("history", [])) if (current_arc and not start_new_arc) else []
-history.append(data.get("summary_update", ""))
+    memory["completed_arcs"] = completed_arcs[-30:]
 
-updated_arc = {
-    "arc_id": (total_ep if start_new_arc else current_arc.get("arc_id", total_ep)),
-    "title": data.get("arc_title", f"قصة {total_ep}"),
-    "planned_episodes": planned,
-    "episode_in_arc": new_ep_in_arc,
-    "characters": chars,
-    "history": history[-6:],
-}
+    os.makedirs("state", exist_ok=True)
+    os.makedirs("config", exist_ok=True)
+    os.makedirs("build", exist_ok=True)
 
-completed = list(memory.get("completed_arcs", []))
-if new_ep_in_arc >= planned or bool(data.get("is_arc_ending")):
-    completed.append({"title": updated_arc["title"], "summary": " / ".join(history[-3:])})
-    memory["current_arc"] = None
-else:
-    memory["current_arc"] = updated_arc
+    with open(MEMORY_PATH, "w", encoding="utf-8") as f:
+        json.dump(memory, f, ensure_ascii=False, indent=2)
+    with open(CHARS_PATH, "w", encoding="utf-8") as f:
+        json.dump({"characters": chars}, f, ensure_ascii=False, indent=2)
+    with open(OUT_PATH, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
-memory["completed_arcs"] = completed[-20:]
+    print(f"Generated {len(data['scenes'])} scenes for '{updated_arc['title']}' ({new_ep_in_arc}/{planned}) using {used_model}")
 
-os.makedirs("state", exist_ok=True)
-with open(memory_path, "w", encoding="utf-8") as f:
-    json.dump(memory, f, ensure_ascii=False, indent=2)
 
-os.makedirs("config", exist_ok=True)
-with open("config/characters.json", "w", encoding="utf-8") as f:
-    json.dump({"characters": chars}, f, ensure_ascii=False, indent=2)
-
-os.makedirs("build", exist_ok=True)
-with open("build/script.json", "w", encoding="utf-8") as f:
-    json.dump(data, f, ensure_ascii=False, indent=2)
-
-print(f"Saved story '{updated_arc['title']}' ep {new_ep_in_arc}/{planned} via {used_model}")
+if __name__ == "__main__":
+    main()
