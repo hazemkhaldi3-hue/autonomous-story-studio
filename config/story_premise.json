@@ -1,19 +1,20 @@
 {
-  "series_style": "2d_story_shorts_compilation",
-  "min_duration_sec": 45,
-  "target_duration_sec": 55,
-  "aspect_ratio": "9:16",
+  "format": "youtube_shorts_9x16",
   "resolution": [1080, 1920],
   "fps": 30,
-  "story_rules": [
-    "كل قصة يجب أن تملك قاعدة عالم واضحة وثمناً حقيقياً يدفعها البطل أو المجتمع.",
-    "تجنب القصص العامة الفارغة أو التكرارية.",
-    "قسّم الحلقة إلى 7-9 مشاهد سريعة الإيقاع (لقطة مدينة، لقطة قريبة، تفصيل، صدمة، نهاية أو تمهيد).",
-    "عند انتهاء عدد حلقات القصة، أرشفها وابدأ قصة جديدة كلياً بفكرة أقوى."
+  "target_duration_sec": [45, 60],
+  "target_words": [120, 155],
+  "dialect": "light_gulf_white_arabic",
+  "world_rule_archetypes": [
+    "floating_iq_luck_power_number_hero_starts_zero_turns_infinite",
+    "age_18_magic_egg_cracked_egg_hatches_level_999_legendary_beast",
+    "underground_conspiracy_twist_with_comedic_callback_ending",
+    "school_ranking_glitch_underdog_breaks_system_rules",
+    "cursed_auction_item_everyone_mocks_until_awakening"
   ],
-  "voices": {
-    "narrator": "ar-SA-HamedNeural",
-    "alt_character": "ar-EG-SalmaNeural",
-    "fallback_narrator": "ar-JO-TaimNeural"
-  }
+  "tone_rules": [
+    "لهجة خليجية/بيضاء خفيفة وطبيعية وسريعة، بعيدة عن الفصحى الجافة أو التقريرية.",
+    "جمل قصيرة حادة، كوميديا مدرسة/مدينة، تصعيد واضح، قلبة مفاجئة، وقفلة مضحكة.",
+    "ممنوع تكرار فكرة أو عنوان موجود في published_registry.json أو story_memory.json."
+  ]
 }
