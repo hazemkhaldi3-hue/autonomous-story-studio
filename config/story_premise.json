@@ -1,0 +1,19 @@
+{
+  "series_style": "2d_story_shorts_compilation",
+  "min_duration_sec": 45,
+  "target_duration_sec": 55,
+  "aspect_ratio": "9:16",
+  "resolution": [1080, 1920],
+  "fps": 30,
+  "story_rules": [
+    "كل قصة يجب أن تملك قاعدة عالم واضحة وثمناً حقيقياً يدفعها البطل أو المجتمع.",
+    "تجنب القصص العامة الفارغة أو التكرارية.",
+    "قسّم الحلقة إلى 7-9 مشاهد سريعة الإيقاع (لقطة مدينة، لقطة قريبة، تفصيل، صدمة، نهاية أو تمهيد).",
+    "عند انتهاء عدد حلقات القصة، أرشفها وابدأ قصة جديدة كلياً بفكرة أقوى."
+  ],
+  "voices": {
+    "narrator": "ar-SA-HamedNeural",
+    "alt_character": "ar-EG-SalmaNeural",
+    "fallback_narrator": "ar-JO-TaimNeural"
+  }
+}
