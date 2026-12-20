@@ -1,16 +1,20 @@
-name: Test Pilot Episode
+name: Autonomous 2D Story Pipeline
 
 on:
   workflow_dispatch:
+    inputs:
+      upload_youtube:
+        description: "Upload to YouTube after rendering?"
+        type: boolean
+        default: false
   schedule:
-    # يعمل تلقائياً مرة يومياً الساعة 12:00 ظهراً UTC (3:00 عصراً بتوقيت الأردن)
     - cron: "0 12 * * *"
 
 permissions:
   contents: write
 
 jobs:
-  pilot:
+  produce:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,30 +23,41 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install system and Python dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core
-          pip install requests google-api-python-client google-auth-oauthlib pillow edge-tts arabic-reshaper python-bidi
+          pip install requests google-api-python-client google-auth-oauthlib pillow edge-tts
 
-      - name: Generate script
+      - name: Generate story and arc state
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: python3 scripts/generate_script.py
 
-      - name: Render video
+      - name: Generate voice track
+        run: python3 scripts/generate_voice.py
+
+      - name: Render 2D video with ASS subtitles
         run: python3 scripts/render_video.py
 
-      - name: Upload to YouTube
+      - name: Upload preview artifact (no phone storage needed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-preview
+          path: build/short.mp4
+          retention-days: 7
+
+      - name: Upload to YouTube (optional)
+        if: inputs.upload_youtube == true || github.event_name == 'schedule'
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python3 scripts/upload_youtube.py
 
-      - name: Commit updated state
+      - name: Commit updated story state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add state/ config/characters.json
-          git diff --staged --quiet || git commit -m "chore: update pilot state and characters"
+          git diff --staged --quiet || git commit -m "chore: advance story arc and state"
           git push
