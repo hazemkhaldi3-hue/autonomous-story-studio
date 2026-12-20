@@ -1,22 +1,70 @@
 {
-  "characters": [
-    {
-      "id": "lead",
+  "characters": {
+    "main_hero": {
+      "name": "طارق",
+      "role": "main hero",
+      "skin": "#F3C69F",
+      "hair": "#1E293B",
+      "hoodie": "#2563EB",
+      "hoodie_trim": "#93C5FD",
+      "pants": "#0F172A",
+      "accessory": "headphones_cyan",
+      "bevel": 18
+    },
+    "best_friend": {
       "name": "سالم",
-      "role": "protagonist",
-      "palette": "cobalt"
+      "role": "best friend",
+      "skin": "#E7B593",
+      "hair": "#D97706",
+      "hoodie": "#10B981",
+      "hoodie_trim": "#6EE7B7",
+      "pants": "#1F2937",
+      "accessory": "cap_forward",
+      "bevel": 18
     },
-    {
-      "id": "rival",
-      "name": "الظل",
-      "role": "rival",
-      "palette": "crimson"
+    "bully": {
+      "name": "فهد",
+      "role": "bully",
+      "skin": "#DBA584",
+      "hair": "#7F1D1D",
+      "hoodie": "#DC2626",
+      "hoodie_trim": "#FCA5A5",
+      "pants": "#111827",
+      "accessory": "chain_gold",
+      "bevel": 20
     },
-    {
-      "id": "mentor",
+    "teacher": {
+      "name": "أستاذ منصور",
+      "role": "teacher",
+      "skin": "#E5B89B",
+      "hair": "#475569",
+      "hoodie": "#334155",
+      "hoodie_trim": "#CBD5E1",
+      "pants": "#0F172A",
+      "accessory": "glasses",
+      "bevel": 16
+    },
+    "principal_villain": {
+      "name": "المدير ظافر",
+      "role": "principal/villain",
+      "skin": "#CFA08A",
+      "hair": "#090D16",
+      "hoodie": "#581C87",
+      "hoodie_trim": "#E879F9",
+      "pants": "#090D16",
+      "accessory": "coat_collar",
+      "bevel": 20
+    },
+    "side_character": {
       "name": "ليلى",
-      "role": "mentor",
-      "palette": "emerald"
+      "role": "side character",
+      "skin": "#F1C2A5",
+      "hair": "#9D174D",
+      "hoodie": "#EC4899",
+      "hoodie_trim": "#FBCFE8",
+      "pants": "#1E293B",
+      "accessory": "visor",
+      "bevel": 18
     }
-  ]
+  }
 }
